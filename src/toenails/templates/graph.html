@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>toenails · graph</title>
+
+  <!-- Cytoscape.js + dagre layout — loaded from CDN, no build step needed -->
+  <script src="https://unpkg.com/cytoscape/dist/cytoscape.min.js"></script>
+  <script src="https://unpkg.com/dagre/dist/dagre.min.js"></script>
+  <script src="https://unpkg.com/cytoscape-dagre/cytoscape-dagre.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 14px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    header {
+      background: #181825;
+      border-bottom: 1px solid #313244;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    header h1 { font-size: 16px; color: #89b4fa; }
+
+    header input[type=text] {
+      flex: 1;
+      max-width: 320px;
+      background: #1e1e2e;
+      border: 1px solid #45475a;
+      border-radius: 4px;
+      color: #cdd6f4;
+      font: inherit;
+      padding: 5px 10px;
+    }
+
+    header input[type=text]:focus { outline: none; border-color: #89b4fa; }
+
+    header select {
+      background: #1e1e2e;
+      border: 1px solid #45475a;
+      border-radius: 4px;
+      color: #cdd6f4;
+      font: inherit;
+      padding: 5px 8px;
+    }
+
+    header button {
+      background: #89b4fa;
+      border: none;
+      border-radius: 4px;
+      color: #1e1e2e;
+      cursor: pointer;
+      font: inherit;
+      font-weight: bold;
+      padding: 5px 14px;
+    }
+
+    header button:hover { background: #74c7ec; }
+
+    header a.back {
+      color: #a6adc8;
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    header a.back:hover { color: #cdd6f4; }
+
+    .workspace {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    #cy {
+      flex: 1;
+      background: #181825;
+    }
+
+    #sidebar {
+      width: 280px;
+      border-left: 1px solid #313244;
+      overflow-y: auto;
+      padding: 12px;
+    }
+
+    #sidebar h3 {
+      color: #cba6f7;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    #sidebar .meta { color: #6c7086; font-size: 12px; margin-bottom: 8px; }
+    #sidebar .neighbours { margin-top: 10px; }
+    #sidebar .neighbours h4 { color: #89b4fa; font-size: 13px; margin-bottom: 4px; }
+    #sidebar .nb-item { font-size: 12px; padding: 3px 0; color: #a6adc8; }
+    #sidebar .placeholder { color: #45475a; margin-top: 40px; text-align: center; }
+
+    .legend {
+      padding: 6px 16px;
+      font-size: 11px;
+      background: #181825;
+      border-top: 1px solid #313244;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      color: #6c7086;
+    }
+
+    .legend span::before { content: '● '; }
+    .fn-color::before { color: #89b4fa; }
+    .mt-color::before { color: #cba6f7; }
+    .calls-color::before { color: #a6e3a1; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>graph</h1>
+  <a class="back" href="/">← search</a>
+  <input type="text" id="entity-input" placeholder="Entity name (blank = full graph)…" autocomplete="off">
+  <select id="depth-select">
+    <option value="1" selected>depth 1</option>
+    <option value="2">depth 2</option>
+    <option value="3">depth 3</option>
+  </select>
+  <button id="load-btn">Load</button>
+  <span id="node-count" style="font-size:12px;color:#6c7086;margin-left:8px;"></span>
+</header>
+
+<div class="workspace">
+  <div id="cy"></div>
+  <div id="sidebar">
+    <div class="placeholder" id="sidebar-placeholder">Click a node to see details</div>
+    <div id="sidebar-content" style="display:none"></div>
+  </div>
+</div>
+
+<div class="legend">
+  <span class="fn-color">function</span>
+  <span class="mt-color">method</span>
+  <span class="calls-color">calls →</span>
+</div>
+
+<script>
+cytoscape.use(cytoscapeDagre);
+
+let cy = null;
+
+// ── Colour scheme ────────────────────────────────────────────────────────────
+const NODE_STYLES = [
+  {
+    selector: 'node',
+    style: {
+      label: 'data(label)',
+      'font-size': 11,
+      'font-family': 'ui-monospace, monospace',
+      color: '#cdd6f4',
+      'text-valign': 'bottom',
+      'text-halign': 'center',
+      'text-margin-y': 4,
+      'background-color': '#89b4fa',
+      width: 28, height: 28,
+      'border-width': 0,
+    },
+  },
+  {
+    selector: 'node[kind="method"]',
+    style: { 'background-color': '#cba6f7' },
+  },
+  {
+    selector: 'node:selected',
+    style: {
+      'border-width': 3,
+      'border-color': '#f9e2af',
+    },
+  },
+  {
+    selector: 'edge',
+    style: {
+      label: 'data(label)',
+      'font-size': 10,
+      color: '#6c7086',
+      'text-rotation': 'autorotate',
+      'text-margin-y': -8,
+      'curve-style': 'bezier',
+      'target-arrow-shape': 'triangle',
+      'target-arrow-color': '#a6e3a1',
+      'line-color': '#a6e3a1',
+      width: 1.5,
+    },
+  },
+];
+
+function buildCy(elements) {
+  if (cy) cy.destroy();
+
+  cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements,
+    style: NODE_STYLES,
+    layout: {
+      name: 'dagre',
+      rankDir: 'TB',
+      nodeSep: 50,
+      rankSep: 80,
+      padding: 20,
+    },
+    minZoom: 0.1,
+    maxZoom: 4,
+  });
+
+  cy.on('tap', 'node', evt => showNode(evt.target));
+  cy.on('tap', evt => {
+    if (evt.target === cy) clearSidebar();
+  });
+
+  document.getElementById('node-count').textContent =
+    `${cy.nodes().length} nodes · ${cy.edges().length} edges`;
+}
+
+// ── Sidebar ──────────────────────────────────────────────────────────────────
+function showNode(node) {
+  const data = node.data();
+  const inEdges  = node.incomers('edge').map(e => e.data()).slice(0, 20);
+  const outEdges = node.outgoers('edge').map(e => e.data()).slice(0, 20);
+
+  let html = `<h3>${esc(data.label)}</h3>`;
+  html += `<div class="meta">kind: ${esc(data.kind || 'function')}</div>`;
+
+  if (inEdges.length) {
+    html += `<div class="neighbours"><h4>callers (${inEdges.length})</h4>`;
+    inEdges.forEach(e => {
+      html += `<div class="nb-item">← ${esc(e.source)}</div>`;
+    });
+    html += '</div>';
+  }
+
+  if (outEdges.length) {
+    html += `<div class="neighbours"><h4>callees (${outEdges.length})</h4>`;
+    outEdges.forEach(e => {
+      html += `<div class="nb-item">→ ${esc(e.target)}</div>`;
+    });
+    html += '</div>';
+  }
+
+  html += `<p style="margin-top:12px;font-size:12px">
+    <a href="/graph?entity=${encodeURIComponent(data.label)}"
+       style="color:#89b4fa">re-centre on this node ↗</a>
+  </p>`;
+
+  document.getElementById('sidebar-placeholder').style.display = 'none';
+  const sc = document.getElementById('sidebar-content');
+  sc.style.display = 'block';
+  sc.innerHTML = html;
+
+  // Highlight neighbourhood.
+  cy.elements().removeClass('faded');
+  const neighbourhood = node.closedNeighborhood();
+  cy.elements().not(neighbourhood).addClass('faded');
+}
+
+function clearSidebar() {
+  document.getElementById('sidebar-placeholder').style.display = 'block';
+  document.getElementById('sidebar-content').style.display = 'none';
+  cy && cy.elements().removeClass('faded');
+}
+
+// ── Load graph ───────────────────────────────────────────────────────────────
+async function loadGraph() {
+  const entity = document.getElementById('entity-input').value.trim();
+  const depth  = document.getElementById('depth-select').value;
+
+  let url = `/api/graph?depth=${depth}`;
+  if (entity) url += `&entity=${encodeURIComponent(entity)}`;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.error) { alert('Error: ' + data.error); return; }
+    buildCy([...data.nodes, ...data.edges]);
+    clearSidebar();
+  } catch (e) {
+    alert('Failed to load graph: ' + e.message);
+  }
+}
+
+document.getElementById('load-btn').addEventListener('click', loadGraph);
+document.getElementById('entity-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loadGraph();
+});
+
+// ── Faded style (add to main stylesheet dynamically) ─────────────────────────
+const style = document.createElement('style');
+style.textContent = '.faded { opacity: 0.15; }';
+document.head.appendChild(style);
+
+// Add faded selector to cytoscape styles lazily on first use
+// (styles already registered above).
+
+// ── Utility ──────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Auto-load from URL query param ───────────────────────────────────────────
+(function() {
+  const params = new URLSearchParams(window.location.search);
+  const entity = params.get('entity');
+  if (entity) {
+    document.getElementById('entity-input').value = entity;
+  }
+  loadGraph();
+})();
+</script>
+</body>
+</html>

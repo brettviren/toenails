@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>toenails</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 14px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #181825;
+      border-bottom: 1px solid #313244;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    header h1 { font-size: 16px; color: #89b4fa; letter-spacing: 1px; }
+
+    nav { display: flex; gap: 4px; }
+
+    nav button {
+      background: none;
+      border: 1px solid #313244;
+      border-radius: 4px;
+      color: #a6adc8;
+      cursor: pointer;
+      font: inherit;
+      padding: 4px 12px;
+    }
+
+    nav button.active {
+      background: #313244;
+      color: #cdd6f4;
+      border-color: #89b4fa;
+    }
+
+    nav button:hover:not(.active) { background: #262637; }
+
+    a.graph-link {
+      margin-left: auto;
+      color: #89b4fa;
+      text-decoration: none;
+      font-size: 13px;
+      padding: 4px 10px;
+      border: 1px solid #313244;
+      border-radius: 4px;
+    }
+
+    a.graph-link:hover { background: #262637; }
+
+    main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    .panel { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+    .panel.active { display: flex; }
+
+    .query-bar {
+      padding: 12px 16px;
+      background: #181825;
+      border-bottom: 1px solid #313244;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .query-bar input[type=text] {
+      flex: 1;
+      min-width: 200px;
+      background: #1e1e2e;
+      border: 1px solid #45475a;
+      border-radius: 4px;
+      color: #cdd6f4;
+      font: inherit;
+      padding: 6px 10px;
+    }
+
+    .query-bar input[type=text]:focus {
+      outline: none;
+      border-color: #89b4fa;
+    }
+
+    .query-bar select {
+      background: #1e1e2e;
+      border: 1px solid #45475a;
+      border-radius: 4px;
+      color: #cdd6f4;
+      font: inherit;
+      padding: 6px 8px;
+    }
+
+    .query-bar button {
+      background: #89b4fa;
+      border: none;
+      border-radius: 4px;
+      color: #1e1e2e;
+      cursor: pointer;
+      font: inherit;
+      font-weight: bold;
+      padding: 6px 16px;
+    }
+
+    .query-bar button:hover { background: #74c7ec; }
+
+    .query-bar label { color: #a6adc8; font-size: 12px; }
+
+    .content-area {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .result-list {
+      width: 45%;
+      border-right: 1px solid #313244;
+      overflow-y: auto;
+    }
+
+    .result-list .count {
+      padding: 6px 12px;
+      font-size: 12px;
+      color: #6c7086;
+      border-bottom: 1px solid #313244;
+    }
+
+    .result-item {
+      padding: 10px 12px;
+      border-bottom: 1px solid #1e1e2e;
+      cursor: pointer;
+    }
+
+    .result-item:hover { background: #262637; }
+    .result-item.selected { background: #313244; border-left: 3px solid #89b4fa; }
+
+    .result-item .ri-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+
+    .ri-name { color: #cba6f7; font-weight: bold; }
+    .ri-score { color: #a6e3a1; font-size: 12px; }
+    .ri-relation { color: #fab387; font-size: 12px; }
+
+    .ri-loc {
+      font-size: 12px;
+      color: #6c7086;
+      margin-bottom: 4px;
+    }
+
+    .ri-kind {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-right: 4px;
+    }
+
+    .ri-kind.function { background: #313244; color: #89b4fa; }
+    .ri-kind.class    { background: #313244; color: #a6e3a1; }
+    .ri-kind.module   { background: #313244; color: #f9e2af; }
+    .ri-kind.caller   { background: #313244; color: #cba6f7; }
+    .ri-kind.callee   { background: #313244; color: #89dceb; }
+    .ri-kind.reader   { background: #313244; color: #f38ba8; }
+    .ri-kind.writer   { background: #313244; color: #fab387; }
+
+    .ri-snippet {
+      font-size: 12px;
+      color: #a6adc8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .detail-pane {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    .detail-pane .placeholder {
+      color: #45475a;
+      margin-top: 40px;
+      text-align: center;
+    }
+
+    .detail-pane h3 { color: #cba6f7; margin-bottom: 8px; font-size: 15px; }
+    .detail-pane .meta { color: #6c7086; font-size: 12px; margin-bottom: 12px; }
+    .detail-pane pre {
+      background: #181825;
+      border: 1px solid #313244;
+      border-radius: 4px;
+      padding: 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: inherit;
+      font-size: 13px;
+      color: #cdd6f4;
+      line-height: 1.5;
+    }
+
+    .status-bar {
+      padding: 4px 16px;
+      font-size: 11px;
+      color: #6c7086;
+      background: #181825;
+      border-top: 1px solid #313244;
+    }
+
+    .spinner { display: none; }
+    .loading .spinner { display: inline; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>toenails</h1>
+  <nav>
+    <button class="active" data-panel="search-panel">search</button>
+    <button data-panel="find-panel">find</button>
+  </nav>
+  <a class="graph-link" href="/graph" target="_blank">graph ↗</a>
+</header>
+
+<main>
+
+  <!-- ── SEARCH PANEL ── -->
+  <div id="search-panel" class="panel active">
+    <div class="query-bar">
+      <input type="text" id="search-input" placeholder="Semantic search…" autocomplete="off">
+      <label>kind
+        <select id="search-kind">
+          <option value="all">all</option>
+          <option value="function">function</option>
+          <option value="class">class</option>
+          <option value="module">module</option>
+        </select>
+      </label>
+      <label>limit
+        <select id="search-limit">
+          <option value="10" selected>10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+        </select>
+      </label>
+      <button id="search-btn">Search</button>
+      <span class="spinner" id="search-spinner">⟳</span>
+    </div>
+    <div class="content-area">
+      <div class="result-list" id="search-results">
+        <div class="count" id="search-count"></div>
+      </div>
+      <div class="detail-pane" id="search-detail">
+        <div class="placeholder">Select a result to see details</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── FIND PANEL ── -->
+  <div id="find-panel" class="panel">
+    <div class="query-bar">
+      <input type="text" id="find-input" placeholder="Qualified name (e.g. MyClass.method)…" autocomplete="off">
+      <label>relation
+        <select id="find-relation">
+          <option value="all">all</option>
+          <option value="callers">callers</option>
+          <option value="callees">callees</option>
+          <option value="readers">readers</option>
+          <option value="writers">writers</option>
+        </select>
+      </label>
+      <label>limit
+        <select id="find-limit">
+          <option value="20" selected>20</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <button id="find-btn">Find</button>
+      <span class="spinner" id="find-spinner">⟳</span>
+    </div>
+    <div class="content-area">
+      <div class="result-list" id="find-results">
+        <div class="count" id="find-count"></div>
+      </div>
+      <div class="detail-pane" id="find-detail">
+        <div class="placeholder">Select a result to see details</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<div class="status-bar" id="status-bar">ready</div>
+
+<script>
+// ── Tab navigation ──────────────────────────────────────────────────────────
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.panel).classList.add('active');
+  });
+});
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function setStatus(msg) {
+  document.getElementById('status-bar').textContent = msg;
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function postJSON(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+// ── Search ───────────────────────────────────────────────────────────────────
+async function doSearch() {
+  const query = document.getElementById('search-input').value.trim();
+  if (!query) return;
+  const kind  = document.getElementById('search-kind').value;
+  const limit = Number(document.getElementById('search-limit').value);
+
+  document.getElementById('search-spinner').style.display = 'inline';
+  setStatus('searching…');
+
+  try {
+    const data = await postJSON('/api/search', {query, kind, limit});
+    renderSearchResults(data);
+  } catch (e) {
+    setStatus('error: ' + e.message);
+  } finally {
+    document.getElementById('search-spinner').style.display = 'none';
+  }
+}
+
+function renderSearchResults(data) {
+  const list   = document.getElementById('search-results');
+  const count  = document.getElementById('search-count');
+  const detail = document.getElementById('search-detail');
+
+  count.textContent = `${data.count ?? 0} result(s)`;
+  detail.innerHTML = '<div class="placeholder">Select a result to see details</div>';
+
+  // Remove old items (keep the count div)
+  Array.from(list.children).forEach(c => { if (c !== count) c.remove(); });
+
+  (data.results || []).forEach((r, i) => {
+    const el = document.createElement('div');
+    el.className = 'result-item';
+    el.innerHTML = `
+      <div class="ri-header">
+        <span class="ri-name">${esc(r.name || r.kind || '')}</span>
+        <span class="ri-score">${(r.score * 100).toFixed(0)}%</span>
+      </div>
+      <div class="ri-loc">
+        <span class="ri-kind ${esc(r.kind)}">${esc(r.kind)}</span>
+        ${esc(r.file_id)}:${esc(r.start_line)}–${esc(r.end_line)}
+      </div>
+      <div class="ri-snippet">${esc((r.snippet || '').split('\n')[0])}</div>
+    `;
+    el.addEventListener('click', () => {
+      document.querySelectorAll('#search-results .result-item').forEach(x => x.classList.remove('selected'));
+      el.classList.add('selected');
+      showSearchDetail(r);
+    });
+    list.appendChild(el);
+  });
+
+  setStatus(`${data.count ?? 0} results for "${data.query}"`);
+}
+
+function showSearchDetail(r) {
+  const detail = document.getElementById('search-detail');
+  detail.innerHTML = `
+    <h3>${esc(r.qualified_name || r.name || '')}</h3>
+    <div class="meta">
+      <span class="ri-kind ${esc(r.kind)}">${esc(r.kind)}</span>
+      ${esc(r.file_id)} · lines ${esc(r.start_line)}–${esc(r.end_line)}
+      · score ${(r.score * 100).toFixed(1)}%
+    </div>
+    <pre>${esc(r.snippet || '')}</pre>
+  `;
+}
+
+document.getElementById('search-btn').addEventListener('click', doSearch);
+document.getElementById('search-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+});
+
+// ── Find ─────────────────────────────────────────────────────────────────────
+async function doFind() {
+  const entity   = document.getElementById('find-input').value.trim();
+  if (!entity) return;
+  const relation = document.getElementById('find-relation').value;
+  const limit    = Number(document.getElementById('find-limit').value);
+
+  document.getElementById('find-spinner').style.display = 'inline';
+  setStatus('finding…');
+
+  try {
+    const data = await postJSON('/api/find', {entity, relation, limit});
+    renderFindResults(data);
+  } catch (e) {
+    setStatus('error: ' + e.message);
+  } finally {
+    document.getElementById('find-spinner').style.display = 'none';
+  }
+}
+
+function renderFindResults(data) {
+  const list   = document.getElementById('find-results');
+  const count  = document.getElementById('find-count');
+  const detail = document.getElementById('find-detail');
+
+  count.textContent = `${data.count ?? 0} result(s)`;
+  detail.innerHTML = '<div class="placeholder">Select a result to see details</div>';
+
+  Array.from(list.children).forEach(c => { if (c !== count) c.remove(); });
+
+  (data.results || []).forEach(r => {
+    const el = document.createElement('div');
+    el.className = 'result-item';
+    el.innerHTML = `
+      <div class="ri-header">
+        <span class="ri-name">${esc(r.name)}</span>
+        <span class="ri-relation">${esc(r.relation)}</span>
+      </div>
+      <div class="ri-loc">
+        <span class="ri-kind ${esc(r.relation)}">${esc(r.relation)}</span>
+        ${esc(r.file)}:${esc(r.line)}
+      </div>
+    `;
+    el.addEventListener('click', () => {
+      document.querySelectorAll('#find-results .result-item').forEach(x => x.classList.remove('selected'));
+      el.classList.add('selected');
+      showFindDetail(r, data.query.entity);
+    });
+    list.appendChild(el);
+  });
+
+  setStatus(`${data.count ?? 0} results for "${data.query.entity}" (${data.query.relation})`);
+}
+
+function showFindDetail(r, entity) {
+  const detail = document.getElementById('find-detail');
+  detail.innerHTML = `
+    <h3>${esc(r.name)}</h3>
+    <div class="meta">
+      <span class="ri-kind ${esc(r.relation)}">${esc(r.relation)}</span>
+      of <strong>${esc(entity)}</strong>
+    </div>
+    <div class="meta">${esc(r.file)} · line ${esc(r.line)}</div>
+    <p style="margin-top:12px">
+      <a href="/graph?entity=${encodeURIComponent(r.name)}" target="_blank"
+         style="color:#89b4fa">View in graph ↗</a>
+    </p>
+  `;
+}
+
+document.getElementById('find-btn').addEventListener('click', doFind);
+document.getElementById('find-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doFind();
+});
+</script>
+</body>
+</html>
